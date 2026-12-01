@@ -72,9 +72,9 @@ async function rejectionFrom(response: Response): Promise<OfferRejected> {
 }
 
 /**
- * Submits an offer: the envelope's raw bytes, as `application/cbor`. The server builds, signs
- * and submits the batch before it answers, so a `202` means the batch is already in its
- * node's mempool. Any refusal comes back instead of it, carrying a CIP-0198 reason.
+ * Submits an offer: the envelope's raw bytes, as `application/cbor`. A `202` means the exchange
+ * received it, not that it has been batched; the chain is the only place to see that. Any
+ * refusal comes back instead of it, carrying a CIP-0198 reason.
  */
 export async function submitOffer(url: string, envelopeHex: string): Promise<SubmitOfferAccepted> {
   const response = await fetch(`${base(url)}${OFFERS_PATH}`, {

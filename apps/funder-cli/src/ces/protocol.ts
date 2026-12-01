@@ -10,11 +10,12 @@ export const HINTS_PATH = '/api/cardano/hints';
 export const OFFERS_PATH = '/api/cardano/offers';
 
 /**
- * What the exchange said about an offer, in CIP-0198's terms. The server answers only once it
- * has submitted the batch or refused, so these are the only two a caller sees. Neither is
- * authoritative about inclusion — CIP-0198 has the publisher follow the chain for that.
+ * What the exchange said about an offer, in CIP-0198's terms: `received` for a `202`, or
+ * `rejected` with a reason. The exchange may hold a received offer before batching it, to
+ * compare it with others or build a bigger batch, and says nothing more afterwards. Neither
+ * state is authoritative about inclusion — CIP-0198 has the publisher follow the chain for that.
  */
-export type OfferState = 'submitted' | 'rejected';
+export type OfferState = 'received' | 'rejected';
 
 /** CIP-0198's closed set of refusal reasons. */
 export type RejectionCode =
@@ -45,8 +46,8 @@ export class OfferRejected extends Error {
 }
 
 /**
- * The `202` body. The server has built and submitted the batch by the time it answers, but
- * does not say which batch, and has no route to ask about an offer afterwards.
+ * The `202` body. It promises nothing about when or in which batch the offer is carried, so
+ * it names no batch, and there is no route to ask about an offer afterwards.
  */
 export interface SubmitOfferAccepted {
   offerId: string;

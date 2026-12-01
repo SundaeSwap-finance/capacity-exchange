@@ -27,9 +27,9 @@ export interface FundOptions {
 const trimSlash = (url: string) => url.replace(/\/$/, '');
 
 /**
- * Hands the signed offer to an exchange, which builds, pays for and submits the batch that
- * carries it before it answers. With --wait, it then follows the chain itself rather than
- * taking the exchange's word for the outcome.
+ * Hands the signed offer to an exchange, which builds, pays for and submits a batch carrying
+ * it, when it chooses to. With --wait, it then follows the chain itself, the only place the
+ * outcome shows.
  */
 export async function runFund(config: Config, offerPath: string, options: FundOptions): Promise<void> {
   const offer = readJson<StoredOffer>(offerPath, 'signed offer');
@@ -61,16 +61,16 @@ export async function runFund(config: Config, offerPath: string, options: FundOp
   if (accepted.offerId !== offer.offerId) {
     throw new Error(`the exchange accepted offer ${accepted.offerId}, but ${offer.offerId} was sent`);
   }
-  // The server builds, signs and submits the batch inside the request, so a 202 already
-  // means submitted. It does not name the batch, and has no route to ask about it later.
-  step('fund', '202 Accepted — the exchange batched the offer and submitted it');
-  record({ offerId: offer.offerId, url, state: 'submitted' });
+  // A 202 is receipt, not batching: the exchange may hold the offer to compare it with others
+  // or build a bigger batch, and never names the batch that carries it.
+  step('fund', '202 Accepted — the exchange received the offer, and will batch it when it chooses');
+  record({ offerId: offer.offerId, url, state: 'received' });
 
   if (!options.wait) {
-    step('fund', 'inclusion takes a few minutes on this network, not seconds');
+    step('fund', 'once batched, inclusion takes a few minutes on this network, not seconds');
     step('fund', `follow the chain with: ces-fund status --offer ${offer.offerId} --wait`);
     return;
   }
   step('fund', `following the chain for ${offer.offerId.slice(0, 8)}…#0 — the exchange's word is not the last one`);
-  await reportWait(new CardanoCli(config), offer.offerId, options);
+  await reportWait(new CardanoCli(config), offer.offerId, 'offer', options);
 }

@@ -65,9 +65,11 @@ Hints are not a firm quote: the exchange reprices as its balance moves, so run s
 
 ## Acceptance vs inclusion
 
-CIP-0198 lets handing over an offer be asynchronous. The server is not: `POST /api/cardano/offers` takes the envelope's raw bytes as `application/cbor`, builds, signs and submits the batch, and only then answers `202 {offerId}`, or `400`/`500` with `{error, message}`, where `error` is a CIP-0198 reason code. It does not name the batch, and has no route to ask about an offer afterwards. `fund` reports what it learns using CIP-0198's names (submitted, or rejected with a reason code).
+`fund` posts the offer's envelope to `POST /api/cardano/offers` as `application/cbor`. The exchange answers `202 {offerId}`, or `400`/`500` with `{error, message}` carrying a CIP-0198 reason code.
 
-The chain has the final say. An offer's ID is its own TxId, and the ledger stores its outputs under that ID, so `--wait` (or `status --offer <id> --wait`) watches for `<offer id>#0` directly.
+A `202` means the offer was received, not batched. The exchange may hold it before batching, and never says which batch carries it.
+
+So `--wait` watches the chain instead. An offer's outputs land under its own ID, so it looks for `<offer id>#0`. Until then it reports "not on chain yet". If it times out, the offer may just not be batched yet; check again with `status --offer <id> --wait`.
 
 ## Trust
 

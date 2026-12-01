@@ -1,6 +1,12 @@
 import { existsSync } from 'node:fs';
 import { CardanoCli } from '../cardano/cli.js';
-import { checkInclusion, formatDuration, waitForInclusion } from '../cardano/inclusion.js';
+import {
+  checkInclusion,
+  describeState,
+  formatDuration,
+  type InclusionTarget,
+  waitForInclusion,
+} from '../cardano/inclusion.js';
 import { assetLabel } from '../cardano/value.js';
 import type { Config } from '../config.js';
 import { formatAsset, plain, step, warn } from '../log.js';
@@ -24,7 +30,7 @@ export async function runStatus(config: Config, options: StatusOptions): Promise
   const cli = new CardanoCli(config);
 
   if (options.txid) {
-    await report(cli, options.txid, options);
+    await report(cli, options.txid, 'transaction', options);
   }
 
   if (options.offer) {
@@ -33,7 +39,7 @@ export async function runStatus(config: Config, options: StatusOptions): Promise
       // The server has no status route; the chain is the only place to look.
       step('status', `${submission.url} said ${submission.state}`);
     }
-    await report(cli, options.offer, options);
+    await report(cli, options.offer, 'offer', options);
   }
 
   for (const address of options.address ?? []) {
@@ -64,14 +70,15 @@ function readSubmission(config: Config, offerId: string): StoredSubmission | und
 async function report(
   cli: CardanoCli,
   txid: string,
-  options: { wait?: boolean; timeout: string; pollInterval: string; mempoolTxid?: string }
+  target: InclusionTarget,
+  options: { wait?: boolean; timeout: string; pollInterval: string }
 ): Promise<void> {
   if (options.wait) {
-    await reportWait(cli, txid, options);
+    await reportWait(cli, txid, target, options);
     return;
   }
-  const { state } = checkInclusion(cli, txid, options.mempoolTxid ?? txid);
-  step('status', `${txid} — ${state}`);
+  const { state } = checkInclusion(cli, txid, target);
+  step('status', `${txid} — ${describeState(state)}`);
   if (state !== 'included') {
     step('status', 'add --wait to poll until it lands');
   }
@@ -81,31 +88,46 @@ async function report(
 export async function reportWait(
   cli: CardanoCli,
   txid: string,
-  options: { timeout: string; pollInterval: string; mempoolTxid?: string }
+  target: InclusionTarget,
+  options: { timeout: string; pollInterval: string }
 ): Promise<void> {
   const timeoutSeconds = Number(options.timeout);
   step('wait', `polling every ${options.pollInterval}s for up to ${formatDuration(timeoutSeconds)}`);
   const result = await waitForInclusion(cli, txid, {
-    mempoolTxid: options.mempoolTxid,
+    target,
     timeoutSeconds,
     pollSeconds: Number(options.pollInterval),
     onPoll: (elapsed, state) => {
       if (elapsed > 0) {
-        step('wait', `${formatDuration(elapsed)} — ${state}`);
+        step('wait', `${formatDuration(elapsed)} — ${describeState(state)}`);
       }
     },
   });
 
-  if (result.state === 'included') {
-    step('wait', `included after ${formatDuration(result.waitedSeconds ?? 0)} — ${txid}`);
-    return;
+  const waited = formatDuration(result.waitedSeconds ?? 0);
+  switch (result.state) {
+    case 'included':
+      step('wait', `included after ${waited} — ${txid}`);
+      return;
+    case 'pending':
+      warn(`still in the mempool after ${waited}; keep waiting.`);
+      return;
+    case 'unknown':
+      warn(
+        `after ${waited} it is neither in the mempool nor visible in the UTxO set. It was dropped, ` +
+          'or it landed and its outputs are already spent.'
+      );
+      return;
+    case 'not-on-chain':
+      // Nothing can be said about the batch: the exchange may hold an offer to compare it
+      // with others or to build a bigger batch, and never says which batch carries it.
+      warn(
+        `after ${waited} the offer's outputs are not on chain. The exchange may not have batched it ` +
+          'yet, or its batch may still be in the mempool, and this tool cannot tell which. The offer ' +
+          'stays valid until its input is spent; check again with ' +
+          `\`ces-fund status --offer ${txid} --wait\`. (An offer that landed and whose outputs ` +
+          'were all spent since looks the same.)'
+      );
+      return;
   }
-  if (result.state === 'pending') {
-    warn(`still pending after ${formatDuration(result.waitedSeconds ?? 0)}. It is in the mempool; keep waiting.`);
-    return;
-  }
-  warn(
-    `after ${formatDuration(result.waitedSeconds ?? 0)} it is neither in the mempool nor visible in the ` +
-      'UTxO set. It was dropped, it has not been batched yet, or it landed and its outputs are already spent.'
-  );
 }
