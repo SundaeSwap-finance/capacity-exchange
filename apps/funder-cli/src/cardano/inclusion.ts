@@ -47,7 +47,11 @@ const PROBE_OUTPUTS = 8;
  * not on chain, or it was included and every output has since been spent. Neither applies to
  * a transaction this tool just submitted, so callers treat it as "not yet".
  */
-export function checkInclusion(cli: CardanoCli, txid: string, target: InclusionTarget): InclusionResult {
+export function checkInclusion(
+  cli: CardanoCli,
+  txid: string,
+  target: InclusionTarget = 'transaction'
+): InclusionResult {
   const refs = Array.from({ length: PROBE_OUTPUTS }, (_, i) => `${txid}#${i}`);
   if (cli.queryUtxoByRefs(refs).length > 0) {
     return { state: 'included' };
