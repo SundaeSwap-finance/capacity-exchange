@@ -17,6 +17,7 @@ const AppEnvSchema = Type.Object({
   OFFER_TTL_SECONDS: Type.Number(),
   OFFER_FEE_OVERHEAD_UNITS: Type.Optional(Type.Integer({ minimum: 0 })),
   MIDNIGHT_PROOF_SERVER_URL: Type.Optional(Type.String()),
+  MIDNIGHT_NODE_URL: Type.Optional(Type.String()),
   // Set both or neither; see resolveEndpoints.
   MIDNIGHT_INDEXER_URL: Type.Optional(Type.String()),
   MIDNIGHT_INDEXER_WS_URL: Type.Optional(Type.String()),
@@ -51,6 +52,7 @@ export type AppEnv = Static<typeof AppEnvSchema>;
 export function midnightEndpointOverrides(env: AppEnv): Partial<NetworkEndpoints> {
   return {
     proofServerUrl: env.MIDNIGHT_PROOF_SERVER_URL,
+    nodeUrl: env.MIDNIGHT_NODE_URL,
     indexerHttpUrl: env.MIDNIGHT_INDEXER_URL,
     indexerWsUrl: env.MIDNIGHT_INDEXER_WS_URL,
   };
@@ -78,6 +80,7 @@ export function parseAppEnv(): AppEnv {
       ? Number(process.env.OFFER_FEE_OVERHEAD_UNITS)
       : undefined,
     MIDNIGHT_PROOF_SERVER_URL: process.env.MIDNIGHT_PROOF_SERVER_URL,
+    MIDNIGHT_NODE_URL: process.env.MIDNIGHT_NODE_URL,
     MIDNIGHT_INDEXER_URL: process.env.MIDNIGHT_INDEXER_URL,
     MIDNIGHT_INDEXER_WS_URL: process.env.MIDNIGHT_INDEXER_WS_URL,
     MIDNIGHT_WALLET_STATE_DIR: process.env.MIDNIGHT_WALLET_STATE_DIR,
