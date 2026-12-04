@@ -16,6 +16,7 @@ describe('parseAppConfig', () => {
       networkId: 'undeployed',
       capacityExchangeUrl: 'http://localhost:3000',
       proofServerUrl: 'http://127.0.0.1:6300',
+      nodeUrl: 'ws://localhost:9944',
       indexerUrl: 'http://localhost:8088/api/v3/graphql',
       indexerWsUrl: 'ws://localhost:8088/api/v3/graphql/ws',
       mockDemo: true,
@@ -23,12 +24,14 @@ describe('parseAppConfig', () => {
     expect(parseAppConfig(config)).toEqual(config);
   });
 
-  it.each([{ capacityExchangeUrl: 'not a url' }, { capacityExchangeUrl: '' }, { proofServerUrl: 6300 }])(
-    'rejects a malformed url in %j',
-    (override) => {
-      expect(() => parseAppConfig({ networkId: 'preview', ...override })).toThrow(/Must be a URL/);
-    }
-  );
+  it.each([
+    { capacityExchangeUrl: 'not a url' },
+    { capacityExchangeUrl: '' },
+    { proofServerUrl: 6300 },
+    { nodeUrl: 'not a url' },
+  ])('rejects a malformed url in %j', (override) => {
+    expect(() => parseAppConfig({ networkId: 'preview', ...override })).toThrow(/Must be a URL/);
+  });
 
   it.each([{ indexerUrl: 'https://indexer.example' }, { indexerWsUrl: 'wss://indexer.example' }])(
     'rejects only one indexer URL in %j',

@@ -8,6 +8,8 @@ export interface AppConfig {
   capacityExchangeUrl?: string;
   /** Replaces the network's default proof server. */
   proofServerUrl?: string;
+  /** Replaces the network's default node RPC. */
+  nodeUrl?: string;
   /** Replaces the network's default indexer. Set together with indexerWsUrl. */
   indexerUrl?: string;
   /** Replaces the network's default indexer subscriptions. Set together with indexerUrl. */
@@ -58,6 +60,7 @@ export function parseAppConfig(raw: unknown): AppConfig {
     networkId,
     capacityExchangeUrl: optionalUrl(fields, 'capacityExchangeUrl'),
     proofServerUrl: optionalUrl(fields, 'proofServerUrl'),
+    nodeUrl: optionalUrl(fields, 'nodeUrl'),
     indexerUrl,
     indexerWsUrl,
     mockDemo,

@@ -14,12 +14,14 @@ export function resolveNetworkConfig({
   networkId,
   capacityExchangeUrl,
   proofServerUrl,
+  nodeUrl,
   indexerUrl,
   indexerWsUrl,
 }: AppConfig): NetworkConfig {
   const endpoints = resolveEndpoints(toNetworkIdEnum(networkId), {
     capacityExchangeUrl,
     proofServerUrl,
+    nodeUrl,
     indexerHttpUrl: indexerUrl,
     indexerWsUrl,
   });

@@ -119,7 +119,7 @@ tasks:
           NAMES: libs,server,webapp,dashboard
           COLORS: blue,green,yellow,red
           EXTRA: >-
-            "env ${PROOF_SERVER_URL:+MIDNIGHT_PROOF_SERVER_URL=$PROOF_SERVER_URL} ${INDEXER_URL:+MIDNIGHT_INDEXER_URL=$INDEXER_URL} ${INDEXER_WS_URL:+MIDNIGHT_INDEXER_WS_URL=$INDEXER_WS_URL} bun run --filter @capacity-exchange/server dev"
+            "env ${PROOF_SERVER_URL:+MIDNIGHT_PROOF_SERVER_URL=$PROOF_SERVER_URL} ${NODE_URL:+MIDNIGHT_NODE_URL=$NODE_URL} ${INDEXER_URL:+MIDNIGHT_INDEXER_URL=$INDEXER_URL} ${INDEXER_WS_URL:+MIDNIGHT_INDEXER_WS_URL=$INDEXER_WS_URL} bun run --filter @capacity-exchange/server dev"
             "bun run --filter @capacity-exchange/demo dev"
             "bun run --filter @capacity-exchange/dashboard dev"
     requires:
@@ -136,7 +136,7 @@ tasks:
           NAMES: libs,server,dashboard
           COLORS: blue,green,red
           EXTRA: >-
-            "env ${PROOF_SERVER_URL:+MIDNIGHT_PROOF_SERVER_URL=$PROOF_SERVER_URL} ${INDEXER_URL:+MIDNIGHT_INDEXER_URL=$INDEXER_URL} ${INDEXER_WS_URL:+MIDNIGHT_INDEXER_WS_URL=$INDEXER_WS_URL} bun run --filter @capacity-exchange/server dev"
+            "env ${PROOF_SERVER_URL:+MIDNIGHT_PROOF_SERVER_URL=$PROOF_SERVER_URL} ${NODE_URL:+MIDNIGHT_NODE_URL=$NODE_URL} ${INDEXER_URL:+MIDNIGHT_INDEXER_URL=$INDEXER_URL} ${INDEXER_WS_URL:+MIDNIGHT_INDEXER_WS_URL=$INDEXER_WS_URL} bun run --filter @capacity-exchange/server dev"
             "bun run --filter @capacity-exchange/dashboard dev"
     requires:
       vars: [NETWORK_ID]
