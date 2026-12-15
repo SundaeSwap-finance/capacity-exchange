@@ -141,7 +141,7 @@ describe('parseBlock', () => {
 
     it('reads the header', () => {
       const [parsedHeader] = parseBlock(block);
-      expect(parsedHeader).toMatchObject({ blockNo: expected.blockNo, slot: expected.slot });
+      expect(parsedHeader).toEqual({ blockNo: expected.blockNo, slot: expected.slot, hash: expected.hash });
     });
 
     it('reads every transaction, in block order', () => {
@@ -153,6 +153,12 @@ describe('parseBlock', () => {
   it('hashes a pre-Dijkstra header as encoded', () => {
     const [parsedHeader] = parseBlock(preDijkstraBlock(HEADER, TXS));
     expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(HEADER) });
+  });
+
+  it('hashes a Dijkstra header as its body followed by the bytes of its signature', () => {
+    const [parsedHeader] = parseBlock(dijkstraBlock(HEADER, TXS));
+    const hashed = Buffer.concat([HEADER_BODY, HEADER_SIGNATURE]);
+    expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(hashed) });
   });
 
   describe.each<[string, (txs: TxParts[], options?: BlockOptions) => Uint8Array]>([

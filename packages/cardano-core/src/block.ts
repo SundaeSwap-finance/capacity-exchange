@@ -43,16 +43,31 @@ export function parseBlock(cbor: Uint8Array): [PartialBlockHeader, Transaction[]
     throw new Error('expected a definite-length block');
   }
 
-  // The block hash covers the header as encoded.
   const parts = arrayItems(block);
   const [headerBytes, ...rest] = parts;
-  const txs = parts.length === DIJKSTRA_BLOCK_LENGTH ? readDijkstraBody(rest[0]) : readPreDijkstraBody(rest);
+  const isDijkstra = parts.length === DIJKSTRA_BLOCK_LENGTH;
+  const txs = isDijkstra ? readDijkstraBody(rest[0]) : readPreDijkstraBody(rest);
 
   const header = {
     ...readHeader(headerBytes),
-    hash: BlockId(blake2b.hash(HexBlob.fromBytes(headerBytes), 32)),
+    hash: BlockId(blake2b.hash(HexBlob.fromBytes(hashedHeaderBytes(headerBytes, isDijkstra)), 32)),
   };
   return [header, txs.map(toTransaction)];
+}
+
+// What the block hash covers. Before Dijkstra, the header as encoded. From
+// Dijkstra, the header body as encoded followed by the signature's bytes,
+// without the array around the two or the signature's length prefix.
+function hashedHeaderBytes(headerBytes: Uint8Array, isDijkstra: boolean): Uint8Array {
+  if (!isDijkstra) {
+    return headerBytes;
+  }
+  const [headerBody, signature] = arrayItems(headerBytes);
+  const signatureHead = readHead(signature, 0);
+  if (signatureHead.major !== CborMajorType.ByteString || signatureHead.argument === null) {
+    throw new Error('expected the header signature as a definite-length byte string');
+  }
+  return Buffer.concat([headerBody, signature.subarray(signatureHead.end)]);
 }
 
 // header = [header_body, body_signature]; every era's header_body starts with
