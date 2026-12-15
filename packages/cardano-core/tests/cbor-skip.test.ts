@@ -28,6 +28,10 @@ const ITEMS: [string, string][] = [
   ['map', 'a201020304'],
   ['map with collections as keys and values', 'a2820102a10304' + '6161' + '9f05ff'],
   ['indefinite-length map', 'bf6161019f02ffa0ff'],
+  ['empty indefinite-length map', 'bfff'],
+  ['indefinite-length maps as key and value of another', 'bf' + 'bf0102ff' + 'bfff' + 'ff'],
+  ['indefinite-length string without chunks', '5fff'],
+  ['indefinite-length string with an empty chunk', '7f60ff'],
   ['tag', 'c11a514b67b0'],
   ['tag with a 2-byte number', 'd9010283010203'],
   ['nested tags', 'd818d81843010203'],
@@ -85,20 +89,53 @@ describe('itemEnd', () => {
     expect(() => itemEnd(bytes(hex), 0)).toThrow();
   });
 
-  it('throws on a break where an item is expected', () => {
-    expect(() => itemEnd(bytes('ff'), 0)).toThrow();
+  it.each([
+    ['at the start', 'ff'],
+    ['inside a definite-length array', '82ff00'],
+    ['after a tag', 'c1ff'],
+    ['inside a definite-length array nested in an indefinite-length one', '9f8201ffff'],
+    ['as a map value', 'a101ff'],
+  ])('throws on a break %s', (_name, hex) => {
+    expect(() => itemEnd(bytes(hex), 0)).toThrow('break');
+  });
+
+  it.each([
+    ['alone', 'bf00ff'],
+    ['after a whole pair', 'bf010200ff'],
+    ['in a nested map', '81bf01bf00ffff'],
+  ])('throws on an indefinite-length map with a key that has no value, %s', (_name, hex) => {
+    expect(() => itemEnd(bytes(hex), 0)).toThrow('map key without a value');
+  });
+
+  it.each([
+    ['an integer', '5f00ff'],
+    ['an indefinite-length string', '5f5fffff'],
+    ['a byte string in a text string', '7f4101ff'],
+    ['a text string in a byte string', '5f6161ff'],
+    ['an array', '5f80ff'],
+  ])('throws on an indefinite-length string holding %s', (_name, hex) => {
+    expect(() => itemEnd(bytes(hex), 0)).toThrow('strings of its type');
+  });
+
+  it('throws on a chunk that runs past the end of the data', () => {
+    expect(() => itemEnd(bytes('5f4401'), 0)).toThrow('past the end');
   });
 
   it('throws when asked to start past the end', () => {
     expect(() => itemEnd(bytes('00'), 1)).toThrow();
   });
 
-  it('throws on a reserved additional-information value', () => {
-    expect(() => itemEnd(bytes('1c'), 0)).toThrow();
+  // Followed by enough bytes to be the argument a reserved value would announce.
+  it.each(['1c', '1d', '1e'])('throws on the reserved additional-information value in %s', (initial) => {
+    expect(() => itemEnd(bytes(initial + '00'.repeat(64)), 0)).toThrow('reserved');
   });
 });
 
 describe('readHead', () => {
+  it.each(['1c', '5d', '9e'])('throws on the reserved additional-information value in %s', (initial) => {
+    expect(() => readHead(bytes(initial + '00'.repeat(64)), 0)).toThrow('reserved');
+  });
+
   it.each<[string, string, CborMajorType, number | null, number]>([
     ['an integer in the initial byte', '17', CborMajorType.UnsignedInteger, 23, 1],
     ['a 1-byte argument', '1818', CborMajorType.UnsignedInteger, 24, 2],
@@ -129,7 +166,6 @@ describe('readHead', () => {
   it.each([
     ['a head cut short', '1a0000'],
     ['an offset past the end', ''],
-    ['a reserved additional-information value', '1e'],
     ['an indefinite-length unsigned integer', '1f'],
     ['an indefinite-length negative integer', '3f'],
     ['an indefinite-length tag', 'df'],

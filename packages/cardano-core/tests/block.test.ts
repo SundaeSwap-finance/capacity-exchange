@@ -15,9 +15,9 @@ interface TxParts {
   isValid: boolean;
 }
 
-const EMPTY_WITNESS_SET = bytes('a0');
 // { 1: "abc" }
 const METADATA = bytes('a10163616263');
+const CBOR_NULL = bytes('f6');
 
 /** A body spending output 0 of the transaction whose id is `seed` repeated, paying 1 ADA to a key address. */
 function txBody(seed: number): Uint8Array {
@@ -31,8 +31,16 @@ function txBody(seed: number): Uint8Array {
   return writer.encode();
 }
 
+/** { 0: [[vkey, signature]] }, with both filled with `seed` so each transaction's witness set differs. */
+function witnessSet(seed: number): Uint8Array {
+  const writer = new CborWriter();
+  writer.writeStartMap(1).writeInt(0).writeStartArray(1).writeStartArray(2);
+  writer.writeByteString(new Uint8Array(32).fill(seed)).writeByteString(new Uint8Array(64).fill(seed));
+  return writer.encode();
+}
+
 function tx(seed: number, overrides: Partial<TxParts> = {}): TxParts {
-  return { body: txBody(seed), witnessSet: EMPTY_WITNESS_SET, isValid: true, ...overrides };
+  return { body: txBody(seed), witnessSet: witnessSet(seed), isValid: true, ...overrides };
 }
 
 // A header body starts with the block number and slot.
@@ -53,7 +61,7 @@ const HEADER = new CborWriter()
 interface BlockOptions {
   /** Wraps the block as `[era, block]`. */
   era?: number;
-  /** Writes the transaction arrays with an indefinite length. */
+  /** Writes every collection inside the block with an indefinite length. */
   indefinite?: boolean;
 }
 
@@ -64,60 +72,60 @@ function wrap(block: Uint8Array, era?: number): Uint8Array {
   return new CborWriter().writeStartArray(2).writeInt(era).writeEncodedValue(block).encode();
 }
 
-function startArray(writer: CborWriter, length: number, indefinite?: boolean) {
-  writer.writeStartArray(indefinite ? undefined : length);
-}
-
-function endArray(writer: CborWriter, indefinite?: boolean) {
+/** An array of `items`, each already encoded. */
+function array(items: Uint8Array[], indefinite?: boolean): Uint8Array {
+  const writer = new CborWriter();
+  writer.writeStartArray(indefinite ? undefined : items.length);
+  items.forEach((item) => writer.writeEncodedValue(item));
   if (indefinite) {
     writer.writeEndArray();
   }
+  return writer.encode();
 }
 
-/** [header, [[* [body, witness_set, auxiliary_data / nil, is_valid]], nil, nil]] */
-function dijkstraBlock(headerBytes: Uint8Array, txs: TxParts[], { era, indefinite }: BlockOptions = {}): Uint8Array {
-  const writer = new CborWriter();
-  writer.writeStartArray(2).writeEncodedValue(headerBytes);
-  writer.writeStartArray(3);
-  startArray(writer, txs.length, indefinite);
-  for (const { body, witnessSet, auxiliaryData, isValid } of txs) {
-    writer.writeStartArray(4).writeEncodedValue(body).writeEncodedValue(witnessSet);
-    if (auxiliaryData) {
-      writer.writeEncodedValue(auxiliaryData);
-    } else {
-      writer.writeNull();
-    }
-    writer.writeBoolean(isValid);
-  }
-  endArray(writer, indefinite);
-  writer.writeNull().writeNull();
-  return wrap(writer.encode(), era);
+const uint = (value: number) => new CborWriter().writeInt(value).encode();
+const bool = (value: boolean) => new CborWriter().writeBoolean(value).encode();
+
+interface DijkstraOptions extends BlockOptions {
+  header?: Uint8Array;
+  /** The encoded Leios and Peras certificates. */
+  certificates?: [Uint8Array, Uint8Array];
+}
+
+/** [header, [[* [body, witness_set, auxiliary_data / nil, is_valid]], leios_cert / nil, peras_cert / nil]] */
+function dijkstraBlock(txs: TxParts[], options: DijkstraOptions = {}): Uint8Array {
+  const { era, indefinite, header = HEADER, certificates = [CBOR_NULL, CBOR_NULL] } = options;
+  const encodedTxs = txs.map(({ body, witnessSet, auxiliaryData, isValid }) =>
+    array([body, witnessSet, auxiliaryData ?? CBOR_NULL, bool(isValid)], indefinite)
+  );
+  const blockBody = array([array(encodedTxs, indefinite), ...certificates], indefinite);
+  return wrap(array([header, blockBody]), era);
+}
+
+interface PreDijkstraOptions extends BlockOptions {
+  /** Pre-Alonzo blocks have no list of invalid transactions. */
+  invalidList?: boolean;
 }
 
 /** [header, [* body], [* witness_set], { * index => auxiliary_data }, [* invalid index]?] */
-function preDijkstraBlock(
-  headerBytes: Uint8Array,
-  txs: TxParts[],
-  { era, indefinite, invalidList = true }: BlockOptions & { invalidList?: boolean } = {}
-): Uint8Array {
-  const writer = new CborWriter();
-  writer.writeStartArray(invalidList ? 5 : 4).writeEncodedValue(headerBytes);
-  startArray(writer, txs.length, indefinite);
-  txs.forEach(({ body }) => writer.writeEncodedValue(body));
-  endArray(writer, indefinite);
-  startArray(writer, txs.length, indefinite);
-  txs.forEach(({ witnessSet }) => writer.writeEncodedValue(witnessSet));
-  endArray(writer, indefinite);
+function preDijkstraBlock(txs: TxParts[], options: PreDijkstraOptions = {}): Uint8Array {
+  const { era, indefinite, invalidList = true } = options;
   const withAuxiliaryData = txs.flatMap(({ auxiliaryData }, i) => (auxiliaryData ? [[i, auxiliaryData] as const] : []));
-  writer.writeStartMap(withAuxiliaryData.length);
-  withAuxiliaryData.forEach(([i, auxiliaryData]) => writer.writeInt(i).writeEncodedValue(auxiliaryData));
-  if (invalidList) {
-    const invalid = txs.flatMap(({ isValid }, i) => (isValid ? [] : [i]));
-    startArray(writer, invalid.length, indefinite);
-    invalid.forEach((i) => writer.writeInt(i));
-    endArray(writer, indefinite);
+  const auxiliaryData = new CborWriter();
+  auxiliaryData.writeStartMap(indefinite ? undefined : withAuxiliaryData.length);
+  withAuxiliaryData.forEach(([i, data]) => auxiliaryData.writeInt(i).writeEncodedValue(data));
+  if (indefinite) {
+    auxiliaryData.writeEndMap();
   }
-  return wrap(writer.encode(), era);
+
+  const bodies = txs.map(({ body }) => body);
+  const witnessSets = txs.map(({ witnessSet }) => witnessSet);
+  const fields = [HEADER, array(bodies, indefinite), array(witnessSets, indefinite), auxiliaryData.encode()];
+  if (invalidList) {
+    const invalid = txs.flatMap(({ isValid }, i) => (isValid ? [] : [uint(i)]));
+    fields.push(array(invalid, indefinite));
+  }
+  return wrap(array(fields), era);
 }
 
 const idOf = (body: Uint8Array) => blake2b.hash(HexBlob.fromBytes(body), 32);
@@ -150,31 +158,20 @@ describe('parseBlock', () => {
     });
   });
 
-  it('hashes a pre-Dijkstra header as encoded', () => {
-    const [parsedHeader] = parseBlock(preDijkstraBlock(HEADER, TXS));
-    expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(HEADER) });
-  });
-
-  it('hashes a Dijkstra header as its body followed by the bytes of its signature', () => {
-    const [parsedHeader] = parseBlock(dijkstraBlock(HEADER, TXS));
-    const hashed = Buffer.concat([HEADER_BODY, HEADER_SIGNATURE]);
-    expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(hashed) });
-  });
-
-  describe.each<[string, (txs: TxParts[], options?: BlockOptions) => Uint8Array]>([
-    ['a Dijkstra block', (txs, options) => dijkstraBlock(HEADER, txs, options)],
-    ['a pre-Dijkstra block', (txs, options) => preDijkstraBlock(HEADER, txs, options)],
-  ])('on %s', (_name, encode) => {
+  describe.each<[string, number, (txs: TxParts[], options?: BlockOptions) => Uint8Array]>([
+    ['a Dijkstra block', 8, dijkstraBlock],
+    ['a pre-Dijkstra block', 7, preDijkstraBlock],
+  ])('on %s', (_name, era, encode) => {
     it('reads the transactions', () => {
       expectTransactions(encode(TXS), TXS);
     });
 
     it('reads a block wrapped with its era', () => {
-      expectTransactions(encode(TXS, { era: 7 }), TXS);
+      expectTransactions(encode(TXS, { era }), TXS);
     });
 
-    it('reads indefinite-length transaction arrays', () => {
-      expectTransactions(encode(TXS, { indefinite: true }), TXS);
+    it('reads indefinite-length collections inside the block', () => {
+      expectTransactions(encode(TXS, { era, indefinite: true }), TXS);
     });
 
     it('reads a block without transactions', () => {
@@ -185,72 +182,160 @@ describe('parseBlock', () => {
       expect(() => parseBlock(Uint8Array.from([...encode(TXS), 0x00]))).toThrow('unexpected trailing data');
     });
 
-    it('rejects trailing data inside the era wrapper', () => {
-      const wrapped = new CborWriter().writeStartArray(3).writeInt(7).writeEncodedValue(encode(TXS)).writeInt(0);
-      expect(() => parseBlock(wrapped.encode())).toThrow();
+    it('rejects a block cut short at any byte', () => {
+      const block = encode(TXS, { era });
+      for (let length = 0; length < block.length; length++) {
+        expect(() => parseBlock(block.subarray(0, length)), `cut to ${length} bytes`).toThrow();
+      }
     });
 
-    it('rejects a block cut short', () => {
+    it('rejects an indefinite-length block', () => {
       const block = encode(TXS);
-      expect(() => parseBlock(block.subarray(0, block.length - 1))).toThrow();
+      // The definite array head swapped for an indefinite one, closed by a break.
+      const indefinite = Uint8Array.from([0x9f, ...block.subarray(1), 0xff]);
+      expect(() => parseBlock(indefinite)).toThrow('expected a definite-length block');
+    });
+
+    // Parts no decoder reads, so only the split can refuse them.
+    it.each([
+      ['a map key without a value', 'bf00ff', 'map key without a value'],
+      ['an integer inside an indefinite-length string', '5f00ff', 'strings of its type'],
+    ])('rejects a header body holding %s', (_name, malformed, message) => {
+      const block = encode(TXS);
+      const headerBody = array([uint(1234), uint(567_890), bytes(malformed)]);
+      const header = array([headerBody, new CborWriter().writeByteString(HEADER_SIGNATURE).encode()]);
+      // Both layouts start with the block's array head, then the header.
+      const withHeader = Uint8Array.from([block[0], ...header, ...block.subarray(1 + HEADER.length)]);
+      expect(() => parseBlock(withHeader)).toThrow(message);
+    });
+
+    it('rejects an indefinite-length era wrapper', () => {
+      const wrapped = Uint8Array.from([0x9f, ...uint(era), ...encode(TXS), 0xff]);
+      expect(() => parseBlock(wrapped)).toThrow('expected a definite-length block');
     });
   });
 
-  it('reads a pre-Alonzo block, which has no list of invalid transactions', () => {
-    const txs = [tx(1), tx(2, { auxiliaryData: METADATA })];
-    expectTransactions(preDijkstraBlock(HEADER, txs, { invalidList: false }), txs);
+  describe('on a Dijkstra block', () => {
+    it('hashes the header as its body followed by the bytes of its signature', () => {
+      const [parsedHeader] = parseBlock(dijkstraBlock(TXS));
+      const hashed = Buffer.concat([HEADER_BODY, HEADER_SIGNATURE]);
+      expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(hashed) });
+    });
+
+    it('reads past Leios and Peras certificates', () => {
+      // Certificates are not decoded, so any items stand in for them.
+      const certificates: [Uint8Array, Uint8Array] = [bytes('8301820203a10443616263'), bytes('d81842f6f6')];
+      expectTransactions(dijkstraBlock(TXS, { certificates }), TXS);
+    });
+
+    it.each([
+      ['a map key without a value', 'bf00ff', 'map key without a value'],
+      ['an integer inside an indefinite-length string', '5f00ff', 'strings of its type'],
+    ])('rejects a certificate holding %s', (_name, malformed, message) => {
+      const certificates: [Uint8Array, Uint8Array] = [array([uint(1), bytes(malformed)]), CBOR_NULL];
+      expect(() => parseBlock(dijkstraBlock(TXS, { certificates }))).toThrow(message);
+    });
+
+    it('rejects a block body without both certificates', () => {
+      const blockBody = array([array([]), CBOR_NULL]);
+      expect(() => parseBlock(array([HEADER, blockBody]))).toThrow('block body has 2 parts');
+    });
+
+    it('rejects a transaction without all four fields', () => {
+      const { body, witnessSet } = tx(1);
+      const blockBody = array([array([array([body, witnessSet, CBOR_NULL])]), CBOR_NULL, CBOR_NULL]);
+      expect(() => parseBlock(array([HEADER, blockBody]))).toThrow('transaction has 3 fields, expected 4');
+    });
+
+    it.each([
+      ['a body alone', array([HEADER_BODY])],
+      ['a third field', array([HEADER_BODY, new CborWriter().writeByteString(HEADER_SIGNATURE).encode(), uint(0)])],
+    ])('rejects a header holding %s', (_name, header) => {
+      expect(() => parseBlock(dijkstraBlock(TXS, { header }))).toThrow('expected a body and a signature');
+    });
+
+    it.each([
+      ['an integer', uint(7)],
+      ['an indefinite-length byte string', bytes('5f41074107ff')],
+    ])('rejects a header signed with %s', (_name, signature) => {
+      const header = array([HEADER_BODY, signature]);
+      expect(() => parseBlock(dijkstraBlock(TXS, { header }))).toThrow('definite-length byte string');
+    });
+  });
+
+  describe('on a pre-Dijkstra block', () => {
+    it('hashes the header as encoded', () => {
+      const [parsedHeader] = parseBlock(preDijkstraBlock(TXS));
+      expect(parsedHeader).toEqual({ blockNo: 1234, slot: 567_890, hash: idOf(HEADER) });
+    });
+
+    it.each([
+      ['bare', undefined],
+      ['wrapped with its era', 4],
+    ])('reads a pre-Alonzo block, which has no list of invalid transactions, %s', (_name, era) => {
+      const txs = [tx(1), tx(2, { auxiliaryData: METADATA })];
+      expectTransactions(preDijkstraBlock(txs, { era, invalidList: false }), txs);
+    });
+
+    it.each([
+      ['too few fields', [HEADER, array([]), array([])], 'block has 3 fields, expected 4 or 5'],
+      ['too many fields', [HEADER, array([]), array([]), bytes('a0'), array([]), array([])], 'block has 6 fields'],
+    ])('rejects a block with %s', (_name, fields, message) => {
+      expect(() => parseBlock(array(fields))).toThrow(message);
+    });
+
+    it('rejects an era wrapper with a third item, which reads as a block with too few fields', () => {
+      const wrapped = array([uint(7), preDijkstraBlock(TXS), uint(0)]);
+      expect(() => parseBlock(wrapped)).toThrow('block has 3 fields, expected 4 or 5');
+    });
+
+    it('rejects a block with more bodies than witness sets', () => {
+      const fields = [HEADER, array([txBody(1), txBody(2)]), array([witnessSet(1)]), bytes('a0'), array([])];
+      expect(() => parseBlock(array(fields))).toThrow('block has 2 tx bodies but 1 witness sets');
+    });
+
+    it('rejects auxiliary data keyed by an index that has no value', () => {
+      // { 0: metadata, 1: <nothing> }, which only an indefinite-length map can spell.
+      const auxiliaryData = Uint8Array.from([0xbf, 0x00, ...METADATA, 0x01, 0xff]);
+      const fields = [HEADER, array([txBody(1)]), array([witnessSet(1)]), auxiliaryData, array([])];
+      expect(() => parseBlock(array(fields))).toThrow('map key without a value');
+    });
   });
 
   it('keeps a body exactly as encoded, so it still hashes to the transaction id', () => {
     // The fee as an 8-byte integer, which no encoder would choose for 170000.
     const body = bytes(hex(txBody(1)).replace(/021a00029810$/, '021b0000000000029810'));
     expect(body.length).toBe(txBody(1).length + 4);
-    const [, [parsed]] = parseBlock(dijkstraBlock(HEADER, [tx(1, { body })]));
+    const [, [parsed]] = parseBlock(dijkstraBlock([tx(1, { body })]));
     expect(parsed.getId()).toBe(idOf(body));
     expect(parsed.body().fee()).toBe(170_000n);
   });
 
   it('rejects a Byron block', () => {
-    expect(() => parseBlock(dijkstraBlock(HEADER, TXS, { era: 1 }))).toThrow('unsupported Byron block (era 1)');
+    expect(() => parseBlock(dijkstraBlock(TXS, { era: 1 }))).toThrow('unsupported Byron block (era 1)');
   });
 
-  it('rejects an indefinite-length block', () => {
-    const writer = new CborWriter();
-    writer.writeStartArray().writeEncodedValue(HEADER);
-    writer.writeStartArray(3).writeStartArray(0).writeNull().writeNull();
-    writer.writeEndArray();
-    expect(() => parseBlock(writer.encode())).toThrow('expected a definite-length block');
-  });
-
-  it('rejects a block with more bodies than witness sets', () => {
-    const writer = new CborWriter();
-    writer.writeStartArray(5).writeEncodedValue(HEADER);
-    writer.writeStartArray(2).writeEncodedValue(txBody(1)).writeEncodedValue(txBody(2));
-    writer.writeStartArray(1).writeEncodedValue(EMPTY_WITNESS_SET);
-    writer.writeStartMap(0).writeStartArray(0);
-    expect(() => parseBlock(writer.encode())).toThrow('block has 2 tx bodies but 1 witness sets');
-  });
-
-  // parseBlock runs on the thread that serves requests. Reading each item must
-  // cost time in proportion to the item: a reader that copies the unread rest
-  // of the block per item takes over ten seconds here.
-  it('splits a 2 MB block in time linear in its size', () => {
-    // 18 byte strings of 64 bytes under { 0: { 0: [...] } }, tagged as post-Alonzo auxiliary data.
-    const filler = new CborWriter().writeTag(259).writeStartMap(1).writeInt(0).writeStartMap(1).writeInt(0);
-    filler.writeStartArray(18);
-    for (let i = 0; i < 18; i++) {
-      filler.writeByteString(new Uint8Array(64).fill(i));
+  // parseBlock runs on the thread that serves requests, so finding the items
+  // of a collection must cost time in proportion to the collection. The list
+  // of invalid transactions is split like any other and never decoded further,
+  // which leaves the split as the only cost here: a tenth of a second when the
+  // block is read in place, half a minute when each item copies the unread
+  // rest of it.
+  it('splits a 2 MB collection in time linear in its size', () => {
+    const count = 400_000;
+    const invalid = new CborWriter().writeStartArray(count);
+    for (let i = 0; i < count; i++) {
+      // Above 65535, so each index takes five bytes.
+      invalid.writeInt(100_000 + i);
     }
-    const auxiliaryData = filler.encode();
-    const txs = Array.from({ length: 1500 }, (_, i) => tx(i % 256, { auxiliaryData }));
-    const block = dijkstraBlock(HEADER, txs, { era: 8 });
-    expect(block.length).toBeGreaterThan(1_800_000);
+    const block = array([HEADER, array([]), array([]), bytes('a0'), invalid.encode()]);
+    expect(block.length).toBeGreaterThan(2_000_000);
 
     const start = performance.now();
-    const [, parsed] = parseBlock(block);
+    const [, txs] = parseBlock(block);
     const elapsed = performance.now() - start;
 
-    expect(parsed).toHaveLength(1500);
+    expect(txs).toHaveLength(0);
     expect(elapsed).toBeLessThan(5000);
   });
 });

@@ -10,10 +10,6 @@ const FIRST_SHELLEY_ERA = 2;
 // From Dijkstra a block is [header, block_body] rather than a flat array.
 const DIJKSTRA_BLOCK_LENGTH = 2;
 
-const CBOR_FALSE_BYTE = 0xf4;
-const CBOR_TRUE_BYTE = 0xf5;
-const CBOR_NULL_BYTE = 0xf6;
-
 /** A transaction's parts as encoded in the block: views into the block's bytes. */
 interface BlockTransaction {
   body: Uint8Array;
@@ -31,7 +27,7 @@ export function parseBlock(cbor: Uint8Array): [PartialBlockHeader, Transaction[]
     throw new Error('unexpected trailing data');
   }
   let block = cbor;
-  const outer = arrayItems(cbor);
+  const outer = definiteArrayItems(cbor);
   if (outer.length === 2 && readHead(outer[0], 0).major === CborMajorType.UnsignedInteger) {
     const era = readUInt(outer[0]);
     if (era < FIRST_SHELLEY_ERA) {
@@ -39,11 +35,8 @@ export function parseBlock(cbor: Uint8Array): [PartialBlockHeader, Transaction[]
     }
     block = outer[1];
   }
-  if (readHead(block, 0).argument === null) {
-    throw new Error('expected a definite-length block');
-  }
 
-  const parts = arrayItems(block);
+  const parts = definiteArrayItems(block);
   const [headerBytes, ...rest] = parts;
   const isDijkstra = parts.length === DIJKSTRA_BLOCK_LENGTH;
   const txs = isDijkstra ? readDijkstraBody(rest[0]) : readPreDijkstraBody(rest);
@@ -62,7 +55,11 @@ function hashedHeaderBytes(headerBytes: Uint8Array, isDijkstra: boolean): Uint8A
   if (!isDijkstra) {
     return headerBytes;
   }
-  const [headerBody, signature] = arrayItems(headerBytes);
+  const fields = arrayItems(headerBytes);
+  if (fields.length !== 2) {
+    throw new Error(`header has ${fields.length} fields, expected a body and a signature`);
+  }
+  const [headerBody, signature] = fields;
   const signatureHead = readHead(signature, 0);
   if (signatureHead.major !== CborMajorType.ByteString || signatureHead.argument === null) {
     throw new Error('expected the header signature as a definite-length byte string');
@@ -105,8 +102,8 @@ function readDijkstraBody(blockBody: Uint8Array): BlockTransaction[] {
 
 // The rest of [header, bodies, witness_sets, auxiliary_data, invalid_txs?].
 function readPreDijkstraBody(parts: Uint8Array[]): BlockTransaction[] {
-  if (parts.length < 3) {
-    throw new Error(`block has ${parts.length + 1} parts, expected at least 4`);
+  if (parts.length !== 3 && parts.length !== 4) {
+    throw new Error(`block has ${parts.length + 1} fields, expected 4 or 5`);
   }
   const bodies = arrayItems(parts[0]);
   const witnessSets = arrayItems(parts[1]);
@@ -155,6 +152,14 @@ function arrayItems(encoded: Uint8Array): Uint8Array[] {
   return collectionItems(encoded, CborMajorType.Array, 1);
 }
 
+// The block and its era wrapper are definite-length arrays in every era.
+function definiteArrayItems(encoded: Uint8Array): Uint8Array[] {
+  if (readHead(encoded, 0).argument === null) {
+    throw new Error('expected a definite-length block');
+  }
+  return arrayItems(encoded);
+}
+
 // The encoded [key, value] pairs of the map `encoded` holds, as views into it.
 function mapEntries(encoded: Uint8Array): [Uint8Array, Uint8Array][] {
   const items = collectionItems(encoded, CborMajorType.Map, 2);
@@ -194,12 +199,12 @@ function readUInt(encoded: Uint8Array): number {
 }
 
 function readBoolean(encoded: Uint8Array): boolean {
-  if (encoded[0] !== CBOR_TRUE_BYTE && encoded[0] !== CBOR_FALSE_BYTE) {
+  if (encoded[0] !== CBOR_TRUE[0] && encoded[0] !== CBOR_FALSE[0]) {
     throw new Error('expected a boolean');
   }
-  return encoded[0] === CBOR_TRUE_BYTE;
+  return encoded[0] === CBOR_TRUE[0];
 }
 
 function isNull(encoded: Uint8Array): boolean {
-  return encoded[0] === CBOR_NULL_BYTE;
+  return encoded[0] === CBOR_NULL[0];
 }

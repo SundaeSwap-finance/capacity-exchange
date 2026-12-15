@@ -62,6 +62,12 @@ export function readHead(bytes: Uint8Array, at: number): ItemHead {
   return { major, argument, end };
 }
 
+// What an indefinite-length collection expects next. A definite-length one
+// holds the number of items it still expects instead.
+const ARRAY_ITEM = -1;
+const MAP_KEY = -2;
+const MAP_VALUE = -3;
+
 /**
  * The offset just past the data item starting at `at`, nested items included.
  *
@@ -72,40 +78,44 @@ export function readHead(bytes: Uint8Array, at: number): ItemHead {
  * Nesting depth is bounded by the length of `bytes` only, not by the call
  * stack: Plutus data in a block can nest arbitrarily deep.
  *
- * Throws when the item runs past the end of `bytes`, and when `at` holds a
- * break rather than an item.
+ * Checks structure only. Text is not checked to be UTF-8, and a simple value
+ * below 32 written with a 1-byte argument passes.
+ *
+ * Throws when the item or anything nested in it runs past the end of `bytes`,
+ * on a head `readHead` refuses, on a break anywhere but in place of an item of
+ * an indefinite-length array or a key of an indefinite-length map, and on an
+ * indefinite-length string holding anything but definite-length strings of
+ * its own type.
  */
-const INDEFINITE = -1;
-
 export function itemEnd(bytes: Uint8Array, at: number): number {
-  // Items still to read in each collection entered, innermost last.
+  // What each collection entered still expects, innermost last.
   const open: number[] = [];
   let next = at;
   do {
-    if (open.length > 0 && open[open.length - 1] === INDEFINITE && bytes[next] === BREAK) {
+    const expected = open[open.length - 1];
+    if (bytes[next] === BREAK && (expected === ARRAY_ITEM || expected === MAP_KEY)) {
       next++;
       open.pop();
     } else {
+      if (bytes[next] === BREAK && expected === MAP_VALUE) {
+        throw new Error('CBOR map key without a value');
+      }
       const head = readHead(bytes, next);
       next = head.end;
       let opened: number | undefined;
       switch (head.major) {
         case CborMajorType.ByteString:
         case CborMajorType.Utf8String:
-          if (head.argument === null) {
-            opened = INDEFINITE;
-          } else {
-            next += head.argument;
-            if (next > bytes.length) {
-              throw new Error('CBOR string runs past the end of the data');
-            }
+          next = head.argument === null ? chunksEnd(bytes, next, head.major) : next + head.argument;
+          if (next > bytes.length) {
+            throw new Error('CBOR string runs past the end of the data');
           }
           break;
         case CborMajorType.Array:
-          opened = head.argument ?? INDEFINITE;
+          opened = head.argument ?? ARRAY_ITEM;
           break;
         case CborMajorType.Map:
-          opened = head.argument === null ? INDEFINITE : head.argument * 2;
+          opened = head.argument === null ? MAP_KEY : head.argument * 2;
           break;
         case CborMajorType.Tag:
           opened = 1;
@@ -121,9 +131,37 @@ export function itemEnd(bytes: Uint8Array, at: number): number {
         continue;
       }
     }
-    while (open.length > 0 && open[open.length - 1] !== INDEFINITE && --open[open.length - 1] === 0) {
-      open.pop();
+    // The item just read may be the last of the collection it is in, which
+    // then is itself an item just read.
+    while (open.length > 0) {
+      const last = open.length - 1;
+      if (open[last] === MAP_KEY) {
+        open[last] = MAP_VALUE;
+      } else if (open[last] === MAP_VALUE) {
+        open[last] = MAP_KEY;
+      } else if (open[last] !== ARRAY_ITEM && --open[last] === 0) {
+        open.pop();
+        continue;
+      }
+      break;
     }
   } while (open.length > 0);
   return next;
+}
+
+// The offset just past the break that ends an indefinite-length string of type
+// `major`, whose chunks start at `at`.
+function chunksEnd(bytes: Uint8Array, at: number, major: CborMajorType): number {
+  let next = at;
+  while (bytes[next] !== BREAK) {
+    const chunk = readHead(bytes, next);
+    if (chunk.major !== major || chunk.argument === null) {
+      throw new Error('CBOR indefinite-length string holds something other than strings of its type');
+    }
+    next = chunk.end + chunk.argument;
+    if (next > bytes.length) {
+      throw new Error('CBOR string runs past the end of the data');
+    }
+  }
+  return next + 1;
 }
