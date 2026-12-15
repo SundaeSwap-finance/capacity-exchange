@@ -1,4 +1,4 @@
-import { Serialization } from '@cardano-sdk/core';
+import { Serialization } from '@laceio/cardano/core';
 
 export const { CborMajorType } = Serialization;
 export type CborMajorType = Serialization.CborMajorType;
@@ -72,8 +72,8 @@ const MAP_VALUE = -3;
  * The offset just past the data item starting at `at`, nested items included.
  *
  * Reads `bytes` in place: the upstream `CborReader` copies everything it has
- * not read yet on each read, which makes walking one large document quadratic
- * in its size.
+ * not read yet each time it decodes a 16- or 32-bit argument, which makes
+ * walking one large document quadratic in its size.
  *
  * Nesting depth is bounded by the length of `bytes` only, not by the call
  * stack: Plutus data in a block can nest arbitrarily deep.

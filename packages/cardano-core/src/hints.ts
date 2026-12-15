@@ -1,6 +1,6 @@
 /** CIP-0198 price hints: the CBOR a service signs and publishes. */
 
-import { Ed25519PublicKey } from '@cardano-sdk/crypto';
+import { Ed25519PublicKey } from '@laceio/cardano/crypto';
 import { CborWriter } from './cbor-writer.js';
 
 /** A Cardano asset: ADA, or a native asset by its unit, the policy id followed by the hex asset name. */

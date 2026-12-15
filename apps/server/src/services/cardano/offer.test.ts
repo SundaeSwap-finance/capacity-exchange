@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Cardano } from '@cardano-sdk/core';
+import { Cardano } from '@laceio/cardano/core';
 import {
   Ed25519PublicKeyHex,
   Ed25519SignatureHex,
@@ -7,7 +7,7 @@ import {
   SubTransaction,
   TransactionUnspentOutput,
 } from '@capacity-exchange/cardano-core';
-import { minFee } from '@cardano-sdk/tx-construction';
+import { minFee } from '@laceio/cardano/tx-builder';
 import { CardanoOfferService } from './offer.js';
 
 const hash28 = (byte: number) => byte.toString(16).padStart(2, '0').repeat(28);

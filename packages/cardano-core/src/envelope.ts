@@ -1,6 +1,6 @@
 import { SubTransaction } from './types.js';
-import { Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 import { CborWriter } from './cbor-writer.js';
 const { CborReader, CborTag } = Serialization;
 

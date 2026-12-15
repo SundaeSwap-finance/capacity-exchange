@@ -406,8 +406,9 @@ export class CardanoChainStateService implements ChainHealth {
         this.rollbackDepth = 0;
         this.followersHoldState ||= this.followers.length > 0;
         const tip = blockTip(action.value);
-        // TODO: some blocks are not parsable with the current cardano-sdk version.
-        // Once that's updated, remove this try/catch
+        // TODO: this catch is for blocks the decoding library cannot parse. Whether
+        // @laceio/cardano has any is unverified: remove the catch once it is known
+        // to have none.
         let header: PartialBlockHeader;
         let transactions: Transaction[];
         try {

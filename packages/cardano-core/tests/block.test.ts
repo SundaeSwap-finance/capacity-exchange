@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { blake2b } from '@cardano-sdk/crypto';
-import { HexBlob } from '@cardano-sdk/util';
+import { blake2b } from '@laceio/cardano/crypto';
+import { HexBlob } from '@laceio/cardano/util';
 import { CborWriter, parseBlock } from '../src';
 
 const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url);

@@ -1,5 +1,5 @@
-import { Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 
 const { CborMajorType, CborTag } = Serialization;
 type CborTag = Serialization.CborTag;

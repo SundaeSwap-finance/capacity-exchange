@@ -18,8 +18,7 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "dependencies": {
     "@capacity-exchange/cardano-core": "workspace:*",
-    "@cardano-sdk/core": "^0.47.1",
-    "@cardano-sdk/util": "^0.17.2",
+    "@laceio/cardano": "0.2.0-canary.6",
     "@noble/curves": "^2.3.0",
     "@noble/hashes": "^2.3.0",
     "@sundaeswap/capacity-exchange-client": "workspace:^",

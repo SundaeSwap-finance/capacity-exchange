@@ -5,8 +5,8 @@
  * needs to read hints.
  */
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 import type { Asset, HintsBody, Price, Rung } from '@capacity-exchange/cardano-core';
 import { bytesToHex } from '../tx/codec.js';
 

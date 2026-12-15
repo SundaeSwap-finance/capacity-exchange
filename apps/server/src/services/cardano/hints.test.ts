@@ -1,7 +1,7 @@
 import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { createPublicKey, verify } from 'crypto';
 import { fileURLToPath } from 'url';
-import { Serialization } from '@cardano-sdk/core';
+import { Serialization } from '@laceio/cardano/core';
 import { cryptoReady, encodeHintsBody, keyHashOf } from '@capacity-exchange/cardano-core';
 import { CardanoHintService, toSchedules } from './hints.js';
 import { readSigningKeyFile } from '../../config/cardanoKeys.js';

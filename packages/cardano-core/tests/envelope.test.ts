@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DIJKSTRA_ERA_TAG, ENVELOPE_VERSION_TAG, parseEnvelope, serializeEnvelope, SubTransaction } from '../src';
-import { Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 
 describe('parseEnvelope', () => {
   function emptySubTxBytes(): Uint8Array {

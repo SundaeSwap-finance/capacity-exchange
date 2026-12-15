@@ -1,5 +1,5 @@
 import { parseEnvelope } from '@capacity-exchange/cardano-core';
-import { Serialization } from '@cardano-sdk/core';
+import { Serialization } from '@laceio/cardano/core';
 import { CardanoCli } from '../cardano/cli.js';
 import type { Value } from '../cardano/value.js';
 import type { Config } from '../config.js';
