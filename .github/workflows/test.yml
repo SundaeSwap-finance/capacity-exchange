@@ -11,6 +11,9 @@ on:
 
 env:
   BUN_VERSION: 1.3.14
+  # fetch-compactc sends this with its GitHub API requests. Without it they
+  # count against the 60 an hour GitHub allows each IP address without a login.
+  GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
   build:
