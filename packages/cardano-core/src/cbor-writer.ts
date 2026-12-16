@@ -17,9 +17,6 @@ const UNDEFINED = 0xf7;
 const BREAK = 0xff;
 const INDEFINITE_LENGTH_ARRAY = 0x9f;
 const INDEFINITE_LENGTH_MAP = 0xbf;
-const HALF = (7 << 5) | 25;
-const FLOAT = (7 << 5) | 26;
-const DOUBLE = (7 << 5) | 27;
 
 const UINT32_LIMIT = 0x1_0000_0000;
 const UINT64_LIMIT = 1n << 64n;
@@ -27,13 +24,15 @@ const UINT64_LIMIT = 1n << 64n;
 const textEncoder = new TextEncoder();
 
 /**
- * Drop-in replacement for `Serialization.CborWriter` from `@cardano-sdk/core`.
+ * Writes what `Serialization.CborWriter` from `@laceio/cardano/core` writes,
+ * for any input that one accepts, into one buffer that doubles in size when
+ * full.
  *
- * The upstream writer appends with `Buffer.concat` on every write, so encoding
- * is quadratic in output size. This one writes into a buffer that doubles in
- * size when full. Behavior otherwise mirrors upstream (@cardano-sdk/core
- * 0.47.1), including its known bugs, so this can be swapped back out once
- * upstream is fixed.
+ * The library's writer allocates a Buffer for each head byte, argument and
+ * byte string. On output made of many small items, such as the wallet's saved
+ * state, that takes several times the time and memory.
+ *
+ * There is no `writeFloat`: nothing in this repository encodes floats.
  */
 export class CborWriter {
   #buffer = new Uint8Array(INITIAL_CAPACITY);
@@ -113,42 +112,6 @@ export class CborWriter {
       this.#writeTypeValue(CborMajorType.NegativeInteger, -(BigInt(value) + 1n));
     } else {
       this.#writeTypeValue(CborMajorType.UnsignedInteger, value);
-    }
-    return this;
-  }
-
-  writeFloat(value: number): CborWriter {
-    if (value === Number.NEGATIVE_INFINITY || value === Number.POSITIVE_INFINITY) {
-      this.#pushUInt8(DOUBLE);
-      this.#ensure(8);
-      this.#view.setFloat64(this.#length, value);
-      this.#length += 8;
-      return this;
-    }
-    if (Number.isNaN(value)) {
-      this.#pushUInt8(FLOAT);
-      this.#ensure(4);
-      this.#view.setUint32(this.#length, 0xffc00000);
-      this.#length += 4;
-      return this;
-    }
-    const half = encodeHalf(value);
-    if (half !== undefined) {
-      this.#pushUInt8(HALF);
-      this.#ensure(2);
-      this.#view.setUint16(this.#length, half);
-      this.#length += 2;
-    } else if (Math.fround(value) === value) {
-      this.#pushUInt8(FLOAT);
-      this.#ensure(4);
-      this.#view.setFloat32(this.#length, value);
-      this.#length += 4;
-    } else {
-      this.#pushUInt8(DOUBLE);
-      this.#ensure(8);
-      this.#view.setFloat32(this.#length, value);
-      this.#view.setUint32(this.#length + 4, 0);
-      this.#length += 8;
     }
     return this;
   }
@@ -236,33 +199,4 @@ export class CborWriter {
     this.#buffer = next;
     this.#view = new DataView(next.buffer);
   }
-}
-
-const f32 = new DataView(new ArrayBuffer(4));
-
-/**
- * Encodes `value` as an IEEE 754 half-precision float, or returns undefined if
- * that would lose precision (judged on the float32 rounding of `value`). Same
- * logic as upstream's `encodeHalf`, which throws where this returns undefined.
- */
-function encodeHalf(value: number): number | undefined {
-  f32.setFloat32(0, value);
-  const u = f32.getUint32(0);
-  if ((u & 0x1fff) !== 0) {
-    return undefined;
-  }
-  let s16 = (u >> 16) & 0x8000;
-  const exp = (u >> 23) & 0xff;
-  const mant = u & 0x7fffff;
-  if (exp >= 113 && exp <= 142) {
-    s16 += ((exp - 112) << 10) + (mant >> 13);
-  } else if (exp >= 103 && exp < 113) {
-    if (mant & ((1 << (126 - exp)) - 1)) {
-      return undefined;
-    }
-    s16 += (mant + 0x800000) >> (126 - exp);
-  } else {
-    return undefined;
-  }
-  return s16;
 }

@@ -58,13 +58,6 @@ describe('CborWriter', () => {
     }
   );
 
-  it.each([0, -0, 1, -1, 1.5, 65504, 2 ** -24, 2 ** -20, 100000, NaN, Infinity, -Infinity])(
-    'writeFloat(%s) matches upstream where upstream is correct',
-    (f) => {
-      expectSameAsUpstream((w) => w.writeFloat(f));
-    }
-  );
-
   it.each([1.5, 24.5, 300.5, 70000.5])('writeInt(%s) truncates like upstream', (n) => {
     expectSameAsUpstream((w) => w.writeInt(n));
   });
