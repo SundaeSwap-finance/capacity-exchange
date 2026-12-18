@@ -111,8 +111,56 @@ jobs:
         if: failure()
         run: cat apps/server/*_server.log 2>/dev/null || true
 
+  smoke-devnet:
+    name: Smoke tests (local devnet)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: go-task/setup-task@v2
+
+      # Started before the build steps: for its first seconds the indexer
+      # reports ready with only the genesis block, which the setup step rejects
+      # as stale.
+      - name: Start local devnet
+        uses: hoverkraft-tech/compose-action@v2
+        with:
+          compose-file: ./testnet/standalone.yml
+
+      - name: Wait for indexer API
+        run: timeout 60 bash -c 'until curl -sSf http://localhost:8088/ready; do sleep 2; done'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Compile contracts
+        run: task compile-contracts
+
+      - name: Build packages
+        run: task build:libs
+
+      - name: Deploy contracts and fund wallets
+        run: scripts/ci-devnet-setup.sh "$GITHUB_ENV"
+
+      - name: Run smoke tests
+        run: scripts/ci-test.sh undeployed
+
+      - name: Run fallback smoke tests
+        run: scripts/ci-fallback-test.sh undeployed
+
+      - name: Print devnet logs
+        if: failure()
+        run: docker compose -f testnet/standalone.yml logs --no-color --tail 200
+
+  # Runs against the live preview network. Each wallet sync there takes minutes
+  # and the job fails whenever the network does, so ordinary pushes skip it.
   smoke:
     name: 'Smoke tests (${{ matrix.env }})'
+    if: github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'mainnet-'))
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 90
