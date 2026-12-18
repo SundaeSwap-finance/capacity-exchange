@@ -44,33 +44,27 @@ The counter deploy outputs `contractAddress` and the token-mint deploy outputs `
 
 #### Against local devnet / `undeployed`
 
-Bring up the local devnet:
+Bring up the local devnet and wait for the indexer:
 
 ```sh
 docker compose -f testnet/standalone.yml up -d
-```
-
-Wait for the indexer to be ready:
-
-```sh
 timeout 60 bash -c 'until curl -sSf http://localhost:8088/ready; do sleep 2; done'
 ```
 
-Clear any stale wallet state (the devnet starts fresh each time):
+Deploy the contracts and fund the wallets. This covers steps 1 to 3 above: the devnet's genesis seeds are already funded.
 
 ```sh
-rm -rf .wallet-state-undeployed apps/server/.wallet-state-ci apps/demo/contracts/.wallet-state-undeployed
+scripts/ci-devnet-setup.sh /tmp/ces-devnet.env
 ```
 
-Deploy contracts (from `apps/demo/contracts/`), then run using a genesis hex seed:
+If it fails with `Indexer is ... behind (block 0)`, the devnet has not produced its first blocks yet. Run it again a few seconds later.
+
+Run the flows:
 
 ```sh
-CES_WALLET_SEED=0000000000000000000000000000000000000000000000000000000000000001 \
-REGISTRY_WALLET_SEED=0000000000000000000000000000000000000000000000000000000000000002 \
-COUNTER_ADDRESS=<counter-contract-address> \
-TOKEN_MINT_ADDRESS=<token-mint-contract-address> \
-DERIVED_TOKEN_COLOR=<derived-token-color> \
+set -a; source /tmp/ces-devnet.env; set +a
 scripts/ci-test.sh undeployed
+scripts/ci-fallback-test.sh undeployed
 ```
 
 Tear down when done:
@@ -94,7 +88,9 @@ bun apps/tests/src/runner.ts
 
 #### In gh actions
 
-Set the following secrets and vars:
+The devnet smoke job runs on every push and needs no secrets or variables.
+
+The preview smoke job runs when the CI workflow is started by hand and on `mainnet-*` tags. Set the following secrets and vars for it:
 
 **Secrets:**
 

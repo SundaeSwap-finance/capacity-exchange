@@ -32,8 +32,15 @@ services:
     container_name: 'midnight-node'
     ports:
       - '127.0.0.1:9944:9944'
+    # Healthy once block 1 exists. The indexer's stake-pool component exits,
+    # taking the indexer with it, if it starts while the chain is only genesis.
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
+      test:
+        - CMD-SHELL
+        - >-
+          curl -sf -H 'Content-Type: application/json'
+          -d '{"jsonrpc":"2.0","id":1,"method":"chain_getBlockHash","params":[1]}'
+          http://localhost:9944 | grep -q '"result":"0x'
       interval: 2s
       timeout: 5s
       retries: 20
