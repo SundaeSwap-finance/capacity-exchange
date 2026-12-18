@@ -7,7 +7,7 @@ import {
   Slot,
 } from '@capacity-exchange/cardano-core';
 import { CardanoTip } from './chain-state';
-import { Point } from '@cardano-sdk/core';
+import { Point } from '@laceio/cardano/core';
 
 export interface PersistedCardanoState {
   start: Point;

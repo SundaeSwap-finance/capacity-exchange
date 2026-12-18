@@ -1,8 +1,8 @@
 import { BlockId, BlockNo, PartialBlockHeader, Slot, Transaction } from './types.js';
 import { BREAK, CborMajorType, itemEnd, readHead } from './cbor-skip.js';
-import { Serialization } from '@cardano-sdk/core';
-import { blake2b } from '@cardano-sdk/crypto';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { blake2b } from '@laceio/cardano/crypto';
+import { HexBlob } from '@laceio/cardano/util';
 const { CborReader } = Serialization;
 
 // Eras 0 and 1 are Byron, whose blocks have a different layout.

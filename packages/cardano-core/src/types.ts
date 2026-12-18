@@ -1,8 +1,13 @@
-import { Cardano, Serialization } from '@cardano-sdk/core';
-export { type Point, coalesceValueQuantities, subtractValueQuantities } from '@cardano-sdk/core';
+import { Cardano, Serialization } from '@laceio/cardano/core';
+export { type Point, coalesceValueQuantities, subtractValueQuantities } from '@laceio/cardano/core';
 // Ed25519PublicKey.hash() runs on libsodium, which is usable once cryptoReady() resolves.
-export { Ed25519PublicKeyHex, Ed25519PublicKey, Ed25519SignatureHex, ready as cryptoReady } from '@cardano-sdk/crypto';
-export { HexBlob } from '@cardano-sdk/util';
+export {
+  Ed25519PublicKeyHex,
+  Ed25519PublicKey,
+  Ed25519SignatureHex,
+  ready as cryptoReady,
+} from '@laceio/cardano/crypto';
+export { HexBlob } from '@laceio/cardano/util';
 
 export type Address = Cardano.Address;
 export const Address = Cardano.Address;

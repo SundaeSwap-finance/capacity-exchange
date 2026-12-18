@@ -1,4 +1,4 @@
-import { Serialization } from '@cardano-sdk/core';
+import { Serialization } from '@laceio/cardano/core';
 import { CardanoCli } from '../cardano/cli.js';
 import type { Config } from '../config.js';
 import { assetLabel, formatValue } from '../cardano/value.js';

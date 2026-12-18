@@ -1,4 +1,4 @@
-import type { Cardano } from '@cardano-sdk/core';
+import type { Cardano } from '@laceio/cardano/core';
 import type { Value } from '../cardano/value.js';
 import { subValue } from '../cardano/value.js';
 import { outputValue, type TxInput, type TxOutput, withValue } from './codec.js';

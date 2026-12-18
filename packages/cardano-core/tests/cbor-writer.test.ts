@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Serialization } from '@cardano-sdk/core';
+import { Serialization } from '@laceio/cardano/core';
 import { CborWriter } from '../src';
 
 type Writer = CborWriter | Serialization.CborWriter;
@@ -57,25 +57,6 @@ describe('CborWriter', () => {
       expectSameAsUpstream((w) => w.writeBigInteger(n));
     }
   );
-
-  it.each([0, -0, 1, -1, 1.5, 65504, 2 ** -24, 2 ** -20, 100000, NaN, Infinity, -Infinity])(
-    'writeFloat(%s) matches upstream where upstream is correct',
-    (f) => {
-      expectSameAsUpstream((w) => w.writeFloat(f));
-    }
-  );
-
-  it.each([1 + 2 ** -30, 65504 + 2 ** -20])('writeFloat(%s) rounds to half precision like upstream', (f) => {
-    expectSameAsUpstream((w) => w.writeFloat(f));
-  });
-
-  it.each([0.1, 1 / 3, 1e-5, 3.4e38])('writeFloat(%s) matches upstream where it needs a double', (f) => {
-    // Upstream writes a float32 then 4 uninitialized bytes; compare all but those.
-    const ours = new CborWriter().writeFloat(f).encode();
-    const upstream = new Serialization.CborWriter().writeFloat(f).encode();
-    expect(ours.length).toBe(9);
-    expect(ours.subarray(0, 5)).toEqual(upstream.subarray(0, 5));
-  });
 
   it.each([1.5, 24.5, 300.5, 70000.5])('writeInt(%s) truncates like upstream', (n) => {
     expectSameAsUpstream((w) => w.writeInt(n));

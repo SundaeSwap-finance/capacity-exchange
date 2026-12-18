@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { ed25519 } from '@noble/curves/ed25519.js';
 import { parseEnvelope, parseSubTransaction, serializeEnvelope } from '@capacity-exchange/cardano-core';
-import { Cardano, Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Cardano, Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 import {
   bytesToHex,
   cborSize,

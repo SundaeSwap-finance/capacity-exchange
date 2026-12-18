@@ -1,5 +1,5 @@
-import { Cardano, Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Cardano, Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 import type { Value } from '../cardano/value.js';
 
 export type TransactionBody = Serialization.TransactionBody;

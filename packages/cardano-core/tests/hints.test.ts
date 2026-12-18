@@ -1,6 +1,6 @@
 import { beforeAll, describe, it, expect } from 'vitest';
-import { Serialization } from '@cardano-sdk/core';
-import { HexBlob } from '@cardano-sdk/util';
+import { Serialization } from '@laceio/cardano/core';
+import { HexBlob } from '@laceio/cardano/util';
 import { cryptoReady, encodeHints, encodeHintsBody, keyHashOf, type Asset, type HintsBody, type Price } from '../src';
 
 const { CborReader, CborReaderState } = Serialization;

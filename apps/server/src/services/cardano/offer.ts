@@ -21,7 +21,7 @@ import {
   Utxo,
   Value,
 } from '@capacity-exchange/cardano-core';
-import { minAdaRequired, minFee } from '@cardano-sdk/tx-construction';
+import { minAdaRequired, minFee } from '@laceio/cardano/tx-builder';
 import { CardanoWalletService } from './wallet';
 import { CardanoChainStateService, CardanoProtocolParams } from './chain-state';
 
